@@ -49353,41 +49353,51 @@ describe('Session', () => {
           ).toHaveBeenCalledWith('hello', expect.any(AbortSignal));
         });
 
-        it('does not re-append an unchanged UserPromptSubmit context block already delivered in history', async () => {
-          const messageBus = {
-            request: vi.fn().mockResolvedValue({
-              success: true,
-              output: {
-                hookSpecificOutput: {
-                  hookEventName: 'UserPromptSubmit',
-                  additionalContext: 'extra hook context',
+        it.each([
+          { position: 'at the end of the entry', suffix: [] },
+          {
+            position: 'before later context',
+            suffix: [{ text: 'later ordinary context' }],
+          },
+        ])(
+          'does not re-append an unchanged UserPromptSubmit context block already delivered $position',
+          async ({ suffix }) => {
+            const messageBus = {
+              request: vi.fn().mockResolvedValue({
+                success: true,
+                output: {
+                  hookSpecificOutput: {
+                    hookEventName: 'UserPromptSubmit',
+                    additionalContext: 'extra hook context',
+                  },
                 },
+              }),
+            };
+            mockConfig.getMessageBus = vi.fn().mockReturnValue(messageBus);
+            mockConfig.getDisableAllHooks = vi.fn().mockReturnValue(false);
+            mockConfig.hasHooksForEvent = vi.fn().mockReturnValue(true);
+            mockChat.sendMessageStream = vi
+              .fn()
+              .mockResolvedValue(createEmptyStream());
+            mockChat.getHistory = vi.fn().mockReturnValue([
+              {
+                role: 'user',
+                parts: [
+                  { text: 'an earlier prompt' },
+                  createUserPromptSubmitContextPart('extra hook context'),
+                  ...suffix,
+                ],
               },
-            }),
-          };
-          mockConfig.getMessageBus = vi.fn().mockReturnValue(messageBus);
-          mockConfig.getDisableAllHooks = vi.fn().mockReturnValue(false);
-          mockConfig.hasHooksForEvent = vi.fn().mockReturnValue(true);
-          mockChat.sendMessageStream = vi
-            .fn()
-            .mockResolvedValue(createEmptyStream());
-          mockChat.getHistory = vi.fn().mockReturnValue([
-            {
-              role: 'user',
-              parts: [
-                { text: 'an earlier prompt' },
-                createUserPromptSubmitContextPart('extra hook context'),
-              ],
-            },
-          ]);
+            ]);
 
-          await session.prompt({
-            sessionId: 'test-session-id',
-            prompt: [{ type: 'text', text: 'hello' }],
-          });
+            await session.prompt({
+              sessionId: 'test-session-id',
+              prompt: [{ type: 'text', text: 'hello' }],
+            });
 
-          expect(textParts(firstSentMessage())).toEqual(['hello']);
-        });
+            expect(textParts(firstSentMessage())).toEqual(['hello']);
+          },
+        );
 
         it('re-appends a suppressed hook block when pre-send compaction replaces history', async () => {
           const messageBus = {
